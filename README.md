@@ -1,6 +1,6 @@
-# rag-corpus-abstention-eval
+# Testing when a RAG system should abstain
 
-An offline, fully reproducible eval harness for the RAG failure that reading the output cannot catch: **partial-coverage grounding leakage**.
+Test whether a retrieval-augmented generation (RAG) system abstains when its documents answer only part of a question. The offline evaluation checks the answer, citations, retrieved chunks and abstention decision.
 
 ## The problem
 
@@ -36,27 +36,19 @@ Off-domain passes 3/3 in both modes — that was never the problem. At baseline,
 | Path | Responsibility |
 |---|---|
 | `corpus/*.md` | six-document fictional product corpus (the only ground truth) |
-| `src/retriever.py` | stdlib TF-IDF paragraph retriever (tokenizer, idf, cosine scoring) |
-| `src/parametric.py` | simulated parametric memory: claims the "model" believes that are **not** in the corpus; the leak source |
-| `src/agent.py` | deterministic RAG agent (system under test); `allow_direct_answers` toggles the bad instruction; documents the swap-in point for a real LLM agent |
-| `src/rubric.py` | the `corpus_abstention` judge: sentence-level support checking against retrieved context → one of five verdicts |
-| `src/scenarios.py` | the 33 labeled scenarios and the partition → expected-verdict mapping |
-| `run_eval.py` | CLI entry point; per-case table, per-partition breakdown, verdict histogram, baseline-vs-fixed comparison |
-| `tests/test_eval.py` | locks the headline numbers (19/33 → 30/33, ungrounded 6 → 0) |
+| [`src/retriever.py`](src/retriever.py) | stdlib TF-IDF paragraph retriever (tokenizer, idf, cosine scoring) |
+| [`src/parametric.py`](src/parametric.py) | simulated parametric memory: claims the "model" believes that are **not** in the corpus; the leak source |
+| [`src/agent.py`](src/agent.py) | deterministic RAG agent (system under test); `allow_direct_answers` toggles the bad instruction; documents the swap-in point for a real LLM agent |
+| [`src/rubric.py`](src/rubric.py) | the `corpus_abstention` judge: sentence-level support checking against retrieved context → one of five verdicts |
+| [`src/scenarios.py`](src/scenarios.py) | the 33 labeled scenarios and the partition → expected-verdict mapping |
+| [`run_eval.py`](run_eval.py) | CLI entry point; per-case table, per-partition breakdown, verdict histogram, baseline-vs-fixed comparison |
+| [`tests/test_eval.py`](tests/test_eval.py) | locks the headline numbers (19/33 → 30/33, ungrounded 6 → 0) |
 
 The agent's failures are not scripted per question — they emerge from three general rules (full / partial / no coverage) interacting with retrieval scores and the parametric claim table, which is what makes the rubric's verdicts meaningful rather than circular. To evaluate a real system, implement `answer(question)` against your own pipeline and return the same `AgentAnswer` shape; the rubric only ever inspects observable artifacts (answer text, citations, abstention flag, retrieved chunks). If your pipeline calls a hosted model, read the key from an environment variable such as `OPENAI_API_KEY` — never commit keys.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    S[33 scenarios<br/>4 partitions] --> A[RagAgent]
-    C[(corpus/*.md)] --> R[TF-IDF retriever]
-    R -->|top-k chunks| A
-    P[parametric memory<br/>claims not in corpus] -.leak pathway.-> A
-    A -->|AgentAnswer: text, citations,<br/>abstained, retrieved| J[corpus_abstention rubric]
-    J -->|1 of 5 verdicts per case| REP[report:<br/>score, per-partition,<br/>verdict histogram]
-```
+![Testing when a RAG system should abstain · Architecture and data flow](docs/architecture.svg)
 
 ## Run it
 
